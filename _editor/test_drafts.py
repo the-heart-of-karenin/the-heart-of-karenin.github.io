@@ -14,7 +14,7 @@ class DraftTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         data = Path(folder.name)
         self.enterContext(patch.object(publisher, 'DATA', data))
-        for i in range(32):
+        for i in range(80):
             entry = dict(publisher.new_entry(), title=str(i), body='test')
             path = data / (entry['id'] + '.json')
             publisher.atomic_json(path, entry)
@@ -62,3 +62,27 @@ class DraftTests(unittest.TestCase):
         self.assertIn('changed', self.box.get(0))
         self.assertEqual(self.app.draft_paths[self.box.nearest(0)], self.original[16])
 
+    def test_sidebar(self):
+        height = self.box.winfo_height()
+        self.assertFalse(self.app.history.winfo_ismapped())
+        bar = next(
+            w for w in self.box.master.winfo_children() if w.winfo_class() == 'TScrollbar')
+        self.assertTrue(bar.winfo_ismapped())
+        bar.tk.call(bar.cget('command'), 'moveto', 0.5)
+        self.app.root.update()
+        self.assertEqual(self.box.nearest(0), 40)
+        with patch.object(self.app, 'fetch'):
+            self.app.history_button.invoke()
+            self.app.root.update()
+            self.assertTrue(self.app.history.winfo_ismapped())
+            self.assertLess(self.box.winfo_height(), height)
+            self.app.history_button.invoke()
+            self.app.root.update()
+            self.assertEqual(self.box.winfo_height(), height)
+            self.app.history_button.invoke()
+            self.app.posts = [publisher.new_entry()]
+            self.app.history.insert('end', 'example')
+            self.app.history.selection_set(0)
+            self.app.load_post()
+            self.app.root.update()
+            self.assertEqual(self.box.winfo_height(), height)

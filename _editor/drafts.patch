@@ -1,6 +1,33 @@
 --- a/publisher.py
 +++ b/publisher.py
-@@ -245,6 +245,9 @@
+@@ -205,12 +205,21 @@
+         sidebar.pack(side='left', fill='y', padx=(0, 20))
+         ttk.Button(sidebar, text='＋ 新日记', command=self.new).pack(fill='x')
+         ttk.Label(sidebar, text='本地草稿', font=('Microsoft YaHei UI', 11, 'bold')).pack(anchor='w', pady=(20, 8))
+-        self.drafts = tk.Listbox(sidebar, width=23, height=8, exportselection=False, relief='flat', font=('Microsoft YaHei UI', 10))
+-        self.drafts.pack(fill='x')
++        draft_panel = ttk.Frame(sidebar)
++        draft_panel.pack(fill='both', expand=True)
++        self.drafts = tk.Listbox(draft_panel, width=21, height=1, exportselection=False, relief='flat', font=('Microsoft YaHei UI', 10))
++        draft_scroll = ttk.Scrollbar(draft_panel, orient='vertical', command=self.drafts.yview)
++        draft_scroll.pack(side='right', fill='y')
++        self.drafts.configure(yscrollcommand=draft_scroll.set)
++        self.drafts.pack(side='left', fill='both', expand=True)
+         self.drafts.bind('<<ListboxSelect>>', self.load_draft)
+-        ttk.Button(sidebar, text='读取网站日记', command=self.fetch).pack(fill='x', pady=(18, 8))
+-        self.history = tk.Listbox(sidebar, width=23, exportselection=False, relief='flat', font=('Microsoft YaHei UI', 10))
+-        self.history.pack(fill='both', expand=True)
++        history_panel = ttk.Frame(sidebar)
++        history_panel.pack(fill='x', pady=(10, 0))
++        self.history_button = ttk.Button(history_panel, command=self.toggle_history)
++        self.history_button.pack(fill='x')
++        self.history = tk.Listbox(history_panel, width=23, height=6, exportselection=False,
++                                  relief='flat', font=('Microsoft YaHei UI', 10))
++        self.collapse_history()
+         self.history.bind('<<ListboxSelect>>', self.load_post)
+         ttk.Button(sidebar, text='网页背景设置', command=self.open_background).pack(fill='x', pady=(12, 0))
+         ttk.Button(sidebar, text='打开我的网站 ↗', command=lambda: webbrowser.open(SITE)).pack(fill='x', pady=(12, 0))
+@@ -245,6 +254,9 @@
          ttk.Label(main, textvariable=self.status, wraplength=980).pack(anchor='w', pady=(16, 0))
          self.refresh_drafts()
          self.display(self.entry)
@@ -10,7 +37,15 @@
          root.protocol('WM_DELETE_WINDOW', self.close)
          root.after(3000, self.autosave)
  
-@@ -369,22 +372,70 @@
+@@ -354,6 +366,7 @@
+         actions.extend([on, off])
+ 
+     def display(self, entry):
++        self.collapse_history()
+         # An older still-open editor may autosave stale publication metadata.
+         # Keep publication receipts separate so reopening recovers the baseline.
+         receipt = DATA / 'receipts' / (entry['id'] + '.json')
+@@ -369,22 +382,70 @@
          self.body.delete('1.0', 'end')
          self.body.insert('1.0', entry['body'])
          self.body.edit_reset()
@@ -91,7 +126,7 @@
  
      def refresh_drafts(self):
          self.draft_paths = sorted(DATA.glob('*.json'), key=lambda p: p.stat().st_mtime, reverse=True)
-@@ -392,7 +443,7 @@
+@@ -392,7 +453,7 @@
          for path in self.draft_paths:
              try:
                  item = json.loads(path.read_text(encoding='utf-8'))
@@ -100,7 +135,7 @@
              except (OSError, ValueError, KeyError):
                  self.drafts.insert('end', '无法读取的草稿')
  
-@@ -408,6 +459,8 @@
+@@ -408,6 +469,8 @@
          if self.busy or not selected:
              return
          path = self.draft_paths[selected[0]]
@@ -109,3 +144,31 @@
          try:
              entry = json.loads(path.read_text(encoding='utf-8'))
              self.save()
+@@ -447,6 +510,18 @@
+                 done(result)
+         threading.Thread(target=work, daemon=True).start()
+ 
++    def collapse_history(self):
++        self.history.pack_forget()
++        self.history_button.configure(text='▸ 读取网站日记')
++
++    def toggle_history(self):
++        if self.history.winfo_manager():
++            self.collapse_history()
++        elif not self.busy:
++            self.history.pack(fill='x', pady=(6, 0))
++            self.history_button.configure(text='▾ 收起网站日记')
++            self.fetch()
++
+     def fetch(self):
+         def done(posts):
+             self.posts = posts
+@@ -454,7 +529,7 @@
+             for post in posts:
+                 self.history.insert('end', post['title'])
+             self.status.set(f'已读取 {len(posts)} 篇网站日记。选择一篇即可编辑。')
+-        self.background(self.repository.history, done)
++        self.background(self.repository.history, done, self.collapse_history)
+ 
+     def publish(self):
+         if self.busy:
