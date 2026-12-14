@@ -2,14 +2,16 @@
 layout: default
 ---
 <div class="home">
-  <h1 class="page-heading">{{ page.title | escape }}</h1>
-  {{ content }}
-  <div role="search" style="margin-bottom: 1rem">
-    <input type="search" id="diary-search" placeholder="搜索标题或正文" aria-label="搜索标题或正文"
-           aria-controls="diary-list" autocomplete="off"
-           style="box-sizing: border-box; width: 100%; padding: .55em .8em; font: inherit; font-size: 16px; border: 1px solid #90999e; border-radius: 6px; background: rgba(255,255,255,.88)">
-    <div id="search-status" role="status"></div>
+  <div style="display: flex; align-items: center; gap: 1rem; margin-bottom: 15px">
+    <h1 class="page-heading" style="margin: 0; white-space: nowrap">{{ page.title | escape }}</h1>
+    <div role="search" style="flex: 1; min-width: 0">
+      <input type="search" id="diary-search" placeholder="搜索标题或正文" aria-label="搜索标题或正文"
+             aria-controls="diary-list" autocomplete="off"
+             style="box-sizing: border-box; width: 100%; padding: .4em .7em; font: inherit; font-size: 16px; border: 1px solid #000; border-radius: 6px; background: transparent; appearance: none">
+    </div>
   </div>
+  <div id="search-status" role="status"></div>
+  {{ content }}
   <h2 class="post-list-heading">Posts</h2>
   <ul class="post-list" id="diary-list">
     {% assign date_format = site.minima.date_format | default: "%b %-d, %Y" %}
