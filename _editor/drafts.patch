@@ -1,0 +1,111 @@
+--- a/publisher.py
++++ b/publisher.py
+@@ -245,6 +245,9 @@
+         ttk.Label(main, textvariable=self.status, wraplength=980).pack(anchor='w', pady=(16, 0))
+         self.refresh_drafts()
+         self.display(self.entry)
++        self.title.trace_add('write', self.on_edit)
++        self.date.trace_add('write', self.on_edit)
++        self.body.bind('<<Modified>>', self.on_edit)
+         root.protocol('WM_DELETE_WINDOW', self.close)
+         root.after(3000, self.autosave)
+ 
+@@ -369,22 +372,70 @@
+         self.body.delete('1.0', 'end')
+         self.body.insert('1.0', entry['body'])
+         self.body.edit_reset()
+-
+-    def save(self, notify=False):
+-        entry = self.capture()
+-        if entry['title'] or entry['body']:
+-            atomic_json(DATA / (entry['id'] + '.json'), entry)
+-            self.refresh_drafts()
+-        if notify:
+-            self.status.set('草稿已保存在本机。')
+-
+-    def autosave(self):
++        self.body.edit_modified(False)
++        self.saved_entry = self.capture()
++        path = DATA / (entry['id'] + '.json')
++        self.drafts.selection_clear(0, 'end')
++        if path in self.draft_paths:
++            index = self.draft_paths.index(path)
++            self.drafts.selection_set(index)
++            self.drafts.activate(index)
++            self.drafts.selection_anchor(index)
++
++    def on_edit(self, *args):
++        # Variable traces also fire during display. Compare after Tk finishes loading.
++        if self.body.edit_modified():
++            self.body.edit_modified(False)
++        if self.draft_paths and self.draft_paths[0].stem != self.entry['id']:
++            self.root.after_idle(self.save_if_ready)
++
++    def save_if_ready(self):
+         if not self.busy:
+             try:
+                 self.save()
+             except OSError as exc:
+                 self.status.set('草稿保存失败：' + str(exc))
++
++    def save(self, notify=False):
++        entry = self.capture()
++        path = DATA / (entry['id'] + '.json')
++        changed = entry != self.saved_entry
++        if changed or (notify and not path.exists()):
++            if entry['title'] or entry['body'] or path in self.draft_paths:
++                atomic_json(path, entry)
++                self.saved_entry = entry
++                self.update_draft_row(path, entry)
++        if notify:
++            self.status.set('草稿已保存在本机。')
++
++    def autosave(self):
++        self.save_if_ready()
+         self.root.after(3000, self.autosave)
++
++    @staticmethod
++    def draft_label(item):
++        return ('✓ ' if item.get('published') else '✎ ') + (item['title'] or '未命名日记')
++
++    def update_draft_row(self, path, entry):
++        label = self.draft_label(entry)
++        top = self.drafts.nearest(0)
++        anchor = self.draft_paths[top] if top > 0 else None
++        if path in self.draft_paths:
++            index = self.draft_paths.index(path)
++            if index == 0 and self.drafts.get(0) == label:
++                return
++            self.draft_paths.pop(index)
++            self.drafts.delete(index)
++        self.draft_paths.insert(0, path)
++        self.drafts.insert(0, label)
++        self.drafts.selection_clear(0, 'end')
++        self.drafts.selection_set(0)
++        self.drafts.activate(0)
++        self.drafts.selection_anchor(0)
++        # Keep the same rows in view even when the first visible draft moves.
++        if anchor and anchor != path:
++            top = self.draft_paths.index(anchor)
++        self.drafts.yview(top)
+ 
+     def refresh_drafts(self):
+         self.draft_paths = sorted(DATA.glob('*.json'), key=lambda p: p.stat().st_mtime, reverse=True)
+@@ -392,7 +443,7 @@
+         for path in self.draft_paths:
+             try:
+                 item = json.loads(path.read_text(encoding='utf-8'))
+-                self.drafts.insert('end', ('✓ ' if item.get('published') else '✎ ') + (item['title'] or '未命名日记'))
++                self.drafts.insert('end', self.draft_label(item))
+             except (OSError, ValueError, KeyError):
+                 self.drafts.insert('end', '无法读取的草稿')
+ 
+@@ -408,6 +459,8 @@
+         if self.busy or not selected:
+             return
+         path = self.draft_paths[selected[0]]
++        if path.stem == self.entry['id']:
++            return
+         try:
+             entry = json.loads(path.read_text(encoding='utf-8'))
+             self.save()
