@@ -1,0 +1,50 @@
+---
+layout: default
+---
+<div class="home">
+  <h1 class="page-heading">{{ page.title | escape }}</h1>
+  {{ content }}
+  <div role="search" style="margin-bottom: 1rem">
+    <input type="search" id="diary-search" placeholder="搜索标题或正文" aria-label="搜索标题或正文"
+           aria-controls="diary-list" autocomplete="off"
+           style="box-sizing: border-box; width: 100%; padding: .55em .8em; font: inherit; font-size: 16px; border: 1px solid #90999e; border-radius: 6px; background: rgba(255,255,255,.88)">
+    <div id="search-status" role="status"></div>
+  </div>
+  <h2 class="post-list-heading">Posts</h2>
+  <ul class="post-list" id="diary-list">
+    {% assign date_format = site.minima.date_format | default: "%b %-d, %Y" %}
+    {% for post in site.posts %}
+    <li data-body="{{ post.content | strip_html | escape_once }}">
+      <span class="post-meta">{{ post.date | date: date_format }}</span>
+      <h3><a class="post-link" href="{{ post.url | relative_url }}">{{ post.title | escape }}</a></h3>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="rss-subscribe">subscribe <a href="{{ '/feed.xml' | relative_url }}">via RSS</a></p>
+</div>
+<script>
+  (() => {
+    const input = document.getElementById('diary-search');
+    const status = document.getElementById('search-status');
+    const normalize = text => text.toLowerCase().replace(/\s+/g, ' ').trim();
+    const posts = Array.from(document.querySelectorAll('#diary-list > li'), row => ({
+      row,
+      title: normalize(row.querySelector('a').textContent),
+      body: normalize(row.dataset.body)
+    }));
+
+    function search() {
+      const query = normalize(input.value);
+      let count = 0;
+      for (const {row, title, body} of posts) {
+        row.hidden = !title.includes(query) && !body.includes(query);
+        if (!row.hidden) count++;
+      }
+      status.textContent = !query ? '' : count ? `找到 ${count} 篇日记` : '没有找到匹配的日记，试试其他关键词。';
+    }
+
+    input.addEventListener('input', search);
+    window.addEventListener('pageshow', search);
+    search();
+  })();
+</script>
